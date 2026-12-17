@@ -4877,7 +4877,7 @@ dependencies = [
 [[package]]
 name = "partshelf-core"
 version = "0.5.0"
-source = "git+https://github.com/DukeyAir/partshelf?tag=v0.5.0#f75f866b1a2436a25129be42d2349edabd6ab59a"
+source = "git+https://github.com/DukeyAir/partshelf?tag=v0.5.0#eae130287a0cc10e65e6be08d08f7c45a6809060"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -4894,7 +4894,7 @@ dependencies = [
 [[package]]
 name = "partshelf-egui"
 version = "0.5.0"
-source = "git+https://github.com/DukeyAir/partshelf?tag=v0.5.0#f75f866b1a2436a25129be42d2349edabd6ab59a"
+source = "git+https://github.com/DukeyAir/partshelf?tag=v0.5.0#eae130287a0cc10e65e6be08d08f7c45a6809060"
 dependencies = [
  "anyhow",
  "egui",
