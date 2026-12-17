@@ -139,7 +139,7 @@ quote = { workspace = true }
 solidcraft-window-gpu = { workspace = true }
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 # The Partshelf panel (src/partshelf_panel.rs): projects and versions in Git LFS on a server.
-partshelf-egui = { git = "https://github.com/DukeyAir/partshelf", tag = "v0.4.1" }
+partshelf-egui = { git = "https://github.com/DukeyAir/partshelf", tag = "v0.5.0" }
 fontdb = { workspace = true }
 # Waits for wgpu error scopes when a plugin background effect is built.
 pollster = { workspace = true }

@@ -1988,7 +1988,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.3",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4876,13 +4876,14 @@ dependencies = [
 
 [[package]]
 name = "partshelf-core"
-version = "0.4.1"
-source = "git+https://github.com/DukeyAir/partshelf?tag=v0.4.1#335a82845ac74463720d6e9d815d3ab3440d344e"
+version = "0.5.0"
+source = "git+https://github.com/DukeyAir/partshelf?tag=v0.5.0#f75f866b1a2436a25129be42d2349edabd6ab59a"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
  "dirs",
  "image",
+ "keyring",
  "serde",
  "serde_json",
  "toml 1.1.8+spec-1.1.0",
@@ -4892,8 +4893,8 @@ dependencies = [
 
 [[package]]
 name = "partshelf-egui"
-version = "0.4.1"
-source = "git+https://github.com/DukeyAir/partshelf?tag=v0.4.1#335a82845ac74463720d6e9d815d3ab3440d344e"
+version = "0.5.0"
+source = "git+https://github.com/DukeyAir/partshelf?tag=v0.5.0#f75f866b1a2436a25129be42d2349edabd6ab59a"
 dependencies = [
  "anyhow",
  "egui",
