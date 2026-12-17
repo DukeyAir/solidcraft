@@ -354,6 +354,7 @@ pub mod panel_runtime;
 pub mod params_dialog;
 pub mod parts_gallery;
 pub mod parts_library;
+pub mod partshelf_panel;
 pub(crate) mod pattern_components;
 mod pattern_skip;
 pub mod pen_buttons;
@@ -1443,6 +1444,8 @@ pub struct SolveApp {
     pub home: home::HomeState,
     /// The parts library panel's folder listing and pictures.
     pub parts_library: parts_library::LibraryState,
+    /// The Partshelf panel: projects and versions in Git LFS (`partshelf_panel`).
+    pub partshelf: partshelf_panel::PartshelfState,
     /// The Insert Part gallery: the library as cards, and the search over it (`parts_gallery`).
     pub parts_gallery: parts_gallery::Gallery,
     /// What the gallery picked, for the Insert Part dialog to open on (`parts_gallery`).
@@ -1806,6 +1809,7 @@ impl SolveApp {
             embed_editor: false,
             home: home::HomeState::default(),
             parts_library: parts_library::LibraryState::default(),
+            partshelf: partshelf_panel::PartshelfState::default(),
             parts_gallery: parts_gallery::Gallery::default(),
             parts_pick: None,
             space_mouse: Default::default(),
