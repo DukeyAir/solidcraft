@@ -6233,6 +6233,7 @@ impl SolveApp {
         render_workspace::sync_backend(self);
         render_workspace::tick(self, ctx);
         parts_library::tick(self, ctx);
+        partshelf_panel::tick(self, ctx);
         file_load::tick(self, ctx);
         dialogs_insert_drawing::tick(self);
         save_job::tick(self, false);

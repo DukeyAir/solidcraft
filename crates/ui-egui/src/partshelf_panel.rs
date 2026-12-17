@@ -18,9 +18,9 @@ pub struct PartshelfState {
     #[cfg(not(target_arch = "wasm32"))]
     browser: Option<partshelf_egui::Browser>,
     open: bool,
-    /// The open design's file stamp when last seen: a save tells the browser
-    /// to read its folder again.
-    seen_disk: Option<String>,
+    /// The open design's path and file stamp when last seen: a new stamp on
+    /// the same path is a save.
+    seen: (Option<String>, Option<String>),
 }
 
 impl Default for PartshelfState {
@@ -32,7 +32,7 @@ impl Default for PartshelfState {
             open: partshelf_egui::host_panel_open(),
             #[cfg(target_arch = "wasm32")]
             open: false,
-            seen_disk: None,
+            seen: (None, None),
         }
     }
 }
@@ -76,13 +76,6 @@ pub(crate) fn shared_content(app: &mut SolveApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     let browser = app.partshelf.browser.get_or_insert_with(|| new_browser(&ctx));
 
-    // A save of the open design changes its file; the browser shows it as changed.
-    let disk = app.session.disk.as_ref().map(|stamp| format!("{stamp:?}"));
-    if disk != app.partshelf.seen_disk {
-        app.partshelf.seen_disk = disk;
-        browser.files_changed(&ctx);
-    }
-
     let top = ui.cursor().top();
     let available = ui.available_height();
     let height = if available.is_finite() && available > 240.0 { available } else { 560.0 };
@@ -99,6 +92,33 @@ pub(crate) fn shared_content(app: &mut SolveApp, ui: &mut egui::Ui) {
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn shared_content(_app: &mut SolveApp, _ui: &mut egui::Ui) {}
+
+/// Every frame, panel shown or not: a save of the open design in a Partshelf
+/// project becomes a new version there, if the file changed (Partshelf's
+/// setting "In SolidCraft"). Opening or switching designs only refreshes.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn tick(app: &mut SolveApp, ctx: &egui::Context) {
+    let now = (app.session.path.clone(), app.session.disk.as_ref().map(|stamp| format!("{stamp:?}")));
+    if now == app.partshelf.seen {
+        return;
+    }
+    let before = std::mem::replace(&mut app.partshelf.seen, now.clone());
+    let saved = now.0.is_some() && before.0 == now.0 && before.1.is_some() && now.1.is_some();
+    match (saved, now.0) {
+        (true, Some(path)) => {
+            let browser = app.partshelf.browser.get_or_insert_with(|| new_browser(ctx));
+            browser.host_saved(ctx, std::path::Path::new(&path), "SolidCraft");
+        }
+        _ => {
+            if let Some(browser) = app.partshelf.browser.as_mut() {
+                browser.files_changed(ctx);
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn tick(_app: &mut SolveApp, _ctx: &egui::Context) {}
 
 /// The browser, lent to the start page's Projects section for one frame, while
 /// the page holds on to `app`.
