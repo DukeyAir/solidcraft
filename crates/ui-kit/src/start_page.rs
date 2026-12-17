@@ -66,6 +66,9 @@ pub enum Body<'a, A> {
     Start(Box<Start<'a, A>>),
     Tiles(Tiles<'a, A>),
     Reviews(Reviews<'a, A>),
+    /// A body the host draws itself under the title and hint, given the
+    /// height left in the page.
+    Custom(Box<dyn FnOnce(&mut egui::Ui) + 'a>),
 }
 
 /// The start section: an optional recovery banner, the action tiles, the recent files and the
@@ -255,6 +258,12 @@ fn content<A>(ui: &mut egui::Ui, id: &str, heading: (&str, &str, Option<&str>), 
                 Some(Body::Start(start)) => start_content(ui, id, *start, chosen),
                 Some(Body::Tiles(tiles)) => tile_grid(ui, tiles, chosen),
                 Some(Body::Reviews(reviews)) => review_list(ui, id, reviews, chosen),
+                Some(Body::Custom(draw)) => {
+                    let height = (ui.clip_rect().bottom() - ui.cursor().top()).max(320.0);
+                    let rect = egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| draw(ui));
+                    ui.allocate_rect(rect, egui::Sense::hover());
+                }
                 None => {}
             }
         });

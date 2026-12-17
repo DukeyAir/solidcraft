@@ -794,6 +794,8 @@ enum Section {
     Start,
     Recovery,
     Export,
+    /// Partshelf's projects on the server (`partshelf_panel`).
+    Projects,
 }
 
 enum FileAction {
@@ -907,6 +909,9 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
             want(&mut app.home, path);
         }
     }
+    // The Projects section draws Partshelf's browser, lent out of `app` while the page holds it.
+    let wanted = app.home.section == Section::Projects;
+    let mut projects = crate::partshelf_panel::lend(app, ui.ctx(), wanted);
     let page = start_page::Page {
         id: "home",
         name: tr!(app, "ui.start_page").into(),
@@ -924,12 +929,14 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
             Section::Start => app.tr_label("Start").into(),
             Section::Recovery => app.tr_label("Recover").into(),
             Section::Export => tr!(app, "home.export").into(),
+            Section::Projects => app.tr_by_id("home.projects").into(),
         },
         hint: app
             .tr_by_id(match app.home.section {
                 Section::Start => "home.start_hint",
                 Section::Recovery => "home.recovery_hint",
                 Section::Export => "home.export_hint",
+                Section::Projects => "home.projects_hint",
             })
             .into(),
         error: app.status.as_ref().filter(|(_, _, error)| *error).map(|(message, _, _)| message.as_str().into()),
@@ -937,11 +944,13 @@ pub fn show(app: &mut SolveApp, ui: &mut egui::Ui) {
             Section::Start => start_page::Body::Start(Box::new(start_body(app))),
             Section::Recovery => start_page::Body::Reviews(recovery_body(app)),
             Section::Export => start_page::Body::Tiles(export_tiles(app)),
+            Section::Projects => start_page::Body::Custom(Box::new(|ui| crate::partshelf_panel::show_lent(&mut projects, ui))),
         },
     };
     if let Some(action) = start_page::show(ui, page) {
         dispatch(app, ui.ctx(), action);
     }
+    crate::partshelf_panel::give_back(app, projects);
     // The first start usually opens on Home: the usage statistics notice shows here as in the view.
     #[cfg(feature = "usage-stats")]
     {
@@ -962,8 +971,10 @@ fn rail(app: &SolveApp) -> Vec<start_page::RailItem<'_, FileAction>> {
         format!("{} ({})", app.tr_label("Recover"), app.recoverable.len()).into()
     };
     let export = design || (crate::drawing_workspace::active(app) && app.session.open_drawing.is_some());
-    let nav: [(&str, start_page::Label<'_>, String, Option<Section>, bool, FileAction); 12] = [
+    let projects = cfg!(not(target_arch = "wasm32"));
+    let nav: [(&str, start_page::Label<'_>, String, Option<Section>, bool, FileAction); 13] = [
         ("home:start", app.tr_label("Start").into(), String::new(), Some(Section::Start), true, FileAction::Section(Section::Start)),
+        ("home:projects", app.tr_by_id("home.projects").into(), String::new(), Some(Section::Projects), projects, FileAction::Section(Section::Projects)),
         ("home:new", app.tr_label("New").into(), format!("{primary}N"), None, true, FileAction::New("preferred")),
         ("home:open", tr!(app, "ui.open").into(), format!("{primary}O"), None, true, FileAction::Open),
         ("home:recover", recover, String::new(), Some(Section::Recovery), true, FileAction::Section(Section::Recovery)),
@@ -978,7 +989,7 @@ fn rail(app: &SolveApp) -> Vec<start_page::RailItem<'_, FileAction>> {
     ];
     let mut rail = Vec::with_capacity(nav.len() + 2 + crate::links::LINKS.len() + 1);
     for (index, (id, label, shortcut, section, enabled, chosen)) in nav.into_iter().enumerate() {
-        if index == 4 || index == 8 {
+        if index == 5 || index == 9 {
             rail.push(start_page::RailItem::Separator);
         }
         rail.push(start_page::RailItem::Entry(start_page::RailEntry {
