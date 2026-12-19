@@ -1,0 +1,181 @@
+# Ready-to-download builds of this fork (SolidCraft with the Partshelf panel), for Linux,
+# Windows and macOS, attached to a GitHub Release of this repository.
+#
+# Runs on GitHub's own runners (the upstream workflows use paid Blacksmith runners a fork does
+# not have) and uses upstream's packaging scripts unchanged, the way upstream's test-build.yml
+# does. It is a file of its own, so rebasing the fork onto upstream never conflicts here.
+# A first build takes about an hour per platform; the Rust cache makes later ones faster.
+#
+# Start it by pushing a tag, or by hand under Actions -> "Partshelf builds" -> Run workflow:
+#   git tag partshelf-v0.7.0 && git push origin partshelf-v0.7.0
+#
+# The builds carry the version "<upstream version>-test+partshelf.<commit>". SolidCraft treats a
+# "-test" version as a development build: it never offers an update to an upstream release,
+# which would replace this build and drop the Partshelf panel.
+#
+# Nothing is signed: Windows SmartScreen and macOS Gatekeeper warn on the first start (macOS:
+# right-click the app, Open; or `xattr -dr com.apple.quarantine /Applications/SolidCraft.app`).
+name: Partshelf builds
+
+on:
+  push:
+    tags: ['partshelf-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: partshelf-builds-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      date: ${{ steps.v.outputs.date }}
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Version and release tag
+        run: |
+          . packaging/env.sh
+          echo "version=${VERSION%%-*}-test+partshelf.${GITHUB_SHA::7}" >>"$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%d)" >>"$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=$GITHUB_REF_NAME" >>"$GITHUB_OUTPUT"
+          else
+            echo "tag=partshelf-build-$GITHUB_RUN_NUMBER" >>"$GITHUB_OUTPUT"
+          fi
+
+  linux:
+    name: Linux x86_64
+    needs: version
+    # The oldest GitHub-hosted image, as upstream: the binaries then need glibc >= 2.35 only.
+    runs-on: ubuntu-22.04
+    env:
+      SOLIDCRAFT_VERSION: ${{ needs.version.outputs.version }}
+      SOLIDCRAFT_BUILD_DATE: ${{ needs.version.outputs.date }}
+    steps:
+      - name: Make room on the disk (the release build needs well over 10 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@v4
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends desktop-file-utils appstream zsync
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: partshelf-linux
+      - name: Build and package (AppImage, tar.gz)
+        run: packaging/linux/package.sh --formats "appimage tar"
+      - name: Check the AppImage starts
+        run: |
+          for appimage in dist/release/*.AppImage; do
+            chmod +x "$appimage"
+            APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --version
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: partshelf-linux-x86_64
+          path: dist/release/*
+          compression-level: 0
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64
+    needs: version
+    runs-on: windows-2025
+    env:
+      SOLIDCRAFT_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: partshelf-windows
+      - name: Build and package (portable zip)
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Arch x64 -PortableOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: partshelf-windows-x64
+          path: dist/release/*-portable.zip
+          compression-level: 0
+          if-no-files-found: error
+
+  macos:
+    name: macOS Apple silicon
+    needs: version
+    runs-on: macos-15
+    env:
+      SOLIDCRAFT_VERSION: ${{ needs.version.outputs.version }}
+      SOLIDCRAFT_BUILD_DATE: ${{ needs.version.outputs.date }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: partshelf-macos
+      - name: Build and package (dmg, ad-hoc signed)
+        run: packaging/macos/package.sh --arch aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: partshelf-macos-aarch64
+          path: dist/release/*.dmg
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: [version, linux, windows, macos]
+    # The builds that worked are released even when one platform failed.
+    if: ${{ !cancelled() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.macos.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: partshelf-*
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          ls -l
+          notes="SolidCraft with the Partshelf panel, built from ${GITHUB_SHA::9} (version $VERSION).
+
+          Linux: the .AppImage runs on most distributions (chmod +x, then start it); the .tar.gz is the plain program files.
+          Windows: unpack the portable .zip and start solidcraft.exe.
+          macOS (Apple silicon): open the .dmg. The app is not notarized: right-click it and choose Open the first time.
+
+          Built by .github/workflows/partshelf-builds.yml. Nothing is signed."
+          gh release create "$TAG" * \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "SolidCraft + Partshelf ($TAG)" \
+            --notes "$notes" \
+            --latest
